@@ -100,3 +100,86 @@ Annotated frames (green box = detected face) and cropped faces:
 ### Limitations
 - BlazeFace short-range works best for faces within about 2 m. Small or distant faces may be missed.
 - Frames with no detected face are skipped.
+
+---
+
+## Week 2: Pre-trained Deepfake Detection and Streamlit App
+
+### What was asked and what I did
+| Requirement | What I did |
+|---|---|
+| Understand pre-trained models, inference, logits, softmax | Loaded a Hugging Face model, printed its labels, logits and softmax probabilities (`week2/week2_inference.ipynb`) |
+| Choose a deepfake model from Hugging Face | Compared 3 candidate models and chose one (see below) |
+| Image → face detection → crop → classification → scores | `week2/pipeline.py` |
+| Handle no face and multiple faces | No face shows a warning; every detected face gets its own prediction |
+| Streamlit app | `week2/app.py` with upload, image display, detected faces, verdict and both scores |
+| Invalid files | The app shows an error message instead of crashing |
+
+### Model used
+- **Face detector:** MediaPipe BlazeFace (short range), reused from Week 1.
+- **Deepfake classifier:** [`dima806/deepfake_vs_real_image_detection`](https://huggingface.co/dima806/deepfake_vs_real_image_detection) from the Hugging Face Hub.
+- **Architecture:** Vision Transformer (ViT-base), fine-tuned from `google/vit-base-patch16-224-in21k`.
+- **Input:** RGB image resized and normalised to [224x224] by the model's own processor.
+- **Output:** two labels, `Real` and `Fake`. Softmax turns the model's logits into a probability for each.
+- **What it was trained to detect:** whether a face image is real or AI-generated, according to its model card. It was not built specifically for face-swap videos.
+- **Mentor approval:** [approved on DATE / pending / mentors suggested X].
+
+### Why I chose this model
+- It solves the same two-class problem the assignment asks for (Real vs Fake).
+- It is trained on face images, which matches our pipeline because we feed it face crops.
+- It loads with Hugging Face `transformers` in a few lines, so I could focus on understanding inference.
+- It is a Vision Transformer, which connects to what I learned in Week 1.
+- It has an open license (Apache-2.0) and a model card that openly states its limitation: the author warns the training data is about 3 years old, so newer fakes may not be detected well.
+- I did **not** choose it for its accuracy. The card reports about 99.3% accuracy on the author's own evaluation data, but I have not verified this, and it says little about the photos I test.
+- [Optional, delete if you did not do this: I also compared it with `prithivMLmods/Deep-Fake-Detector-v2-Model` on the same test images, see the observations below.]
+
+### Pipeline
+Input image → MediaPipe face detection → face crop (20% margin) → preprocessing (resize and normalise) → ViT classifier → Real/Fake probabilities
+
+1. The uploaded image is rotated correctly using its EXIF data and converted to RGB.
+2. MediaPipe finds every face and returns a box for each.
+3. Each face is cropped with a 20% margin so the forehead and chin are included.
+4. The model's processor resizes and normalises each crop into a tensor of shape [1, 3, 224, 224].
+5. The model outputs logits, and softmax converts them into probabilities for Real and Fake.
+6. The app shows the verdict ("Real" or "AI-Manipulated") and both scores for each face.
+
+### Files
+- `week2/pipeline.py`: face detection, cropping and classification functions
+- `week2/app.py`: Streamlit web app
+- `week2/week2_inference.ipynb`: notebook where I explored the model step by step
+- `week2/test_images/`, `week2/screenshots/`: test inputs and app screenshots
+
+### Setup and how to run
+**Locally**
+```bash
+pip install -r requirements.txt
+streamlit run week2/app.py
+```
+**In Google Colab:** open `week2/week2_inference.ipynb`, run the cells in order, and open the tunnel link printed by the last cell. The first run downloads the model, which takes a minute.
+
+### Screenshots
+![Real face](week2/screenshots/real_face.png)
+![Fake face](week2/screenshots/fake_face.png)
+![No face detected](week2/screenshots/no_face.png)
+![Invalid file](week2/screenshots/invalid_file.png)
+
+### Test examples and observations
+| Image | What it really is | Prediction | Real % / Fake % | Note |
+|---|---|---|---|---|
+| [file] | [real photo] | [Real] | [91 / 9] | [note] |
+| [file] | [AI-generated face] | [Fake] | [..] | [note] |
+| [file] | [no face] | [warning shown] | - | [note] |
+
+Observations:
+- [What the model got right and wrong, for example "it labelled X as Fake with Y% confidence".]
+- [How scores changed with lighting, blur, compression or the crop margin.]
+- [If you compared two models: where they agreed and disagreed.]
+
+These are only [N] images, so they say nothing reliable about the model's overall accuracy.
+
+### Limitations
+- The model mostly detects AI-generated faces and may miss other kinds of manipulation such as face swaps.
+- Its training data is a few years old, so newer generators may fool it.
+- A high confidence score is not proof that the prediction is right.
+- Face detection (BlazeFace short range) works best for faces within about 2 m, so small or distant faces may be missed.
+- My test set is tiny, so I make no claim about accuracy.
